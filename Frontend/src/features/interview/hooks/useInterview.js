@@ -1,91 +1,107 @@
 import { getAllInterviewReports, generateInterviewReport, getInterviewReportById, generateResumePdf } from "../services/interview.api"
-import { useContext, useEffect } from "react"
+import { useContext, useCallback } from "react"
 import { InterviewContext } from "../interview.context"
-import { useParams } from "react-router"
-
 
 export const useInterview = () => {
-
     const context = useContext(InterviewContext)
-    const { interviewId } = useParams()
 
     if (!context) {
         throw new Error("useInterview must be used within an InterviewProvider")
     }
 
-    const { loading, setLoading, report, setReport, reports, setReports } = context
+    const { 
+        loading, 
+        setLoading, 
+        generating, 
+        setGenerating, 
+        report, 
+        setReport, 
+        reports, 
+        setReports,
+        reportsFetched,
+        setReportsFetched 
+    } = context
 
     const generateReport = async ({ jobDescription, selfDescription, resumeFile }) => {
-        setLoading(true)
-        let response = null
+        setGenerating(true)
         try {
-            response = await generateInterviewReport({ jobDescription, selfDescription, resumeFile })
-            setReport(response.interviewReport)
-        } catch (error) {
-            console.log(error)
+            const data = await generateInterviewReport({ jobDescription, selfDescription, resumeFile })
+            if (data?.interviewReport) {
+                setReport(data.interviewReport)
+                // Prepend newly generated report to reports list
+                setReports(prev => [
+                    {
+                        _id: data.interviewReport._id,
+                        title: data.interviewReport.title,
+                        matchScore: data.interviewReport.matchScore,
+                        createdAt: data.interviewReport.createdAt || new Date().toISOString()
+                    },
+                    ...prev
+                ])
+                return data.interviewReport
+            }
+            throw new Error("Invalid response format from server.")
+        } finally {
+            setGenerating(false)
+        }
+    }
+
+    const getReportById = useCallback(async (interviewId) => {
+        setLoading(true)
+        try {
+            const data = await getInterviewReportById(interviewId)
+            if (data?.interviewReport) {
+                setReport(data.interviewReport)
+                return data.interviewReport
+            }
+            throw new Error("Report not found.")
         } finally {
             setLoading(false)
         }
+    }, [setLoading, setReport])
 
-        return response.interviewReport
-    }
-
-    const getReportById = async (interviewId) => {
+    const getReports = useCallback(async (force = false) => {
+        if (reportsFetched && !force) {
+            return reports
+        }
         setLoading(true)
-        let response = null
         try {
-            response = await getInterviewReportById(interviewId)
-            setReport(response.interviewReport)
-        } catch (error) {
-            console.log(error)
+            const data = await getAllInterviewReports()
+            const items = data?.interviewReports || []
+            setReports(items)
+            setReportsFetched(true)
+            return items
         } finally {
             setLoading(false)
         }
-        return response.interviewReport
-    }
+    }, [reportsFetched, reports, setLoading, setReports, setReportsFetched])
 
-    const getReports = async () => {
-        setLoading(true)
-        let response = null
+    const downloadResumePdf = async (interviewReportId) => {
         try {
-            response = await getAllInterviewReports()
-            setReports(response.interviewReports)
-        } catch (error) {
-            console.log(error)
-        } finally {
-            setLoading(false)
-        }
-
-        return response.interviewReports
-    }
-
-    const getResumePdf = async (interviewReportId) => {
-        setLoading(true)
-        let response = null
-        try {
-            response = await generateResumePdf({ interviewReportId })
-            const url = window.URL.createObjectURL(new Blob([ response ], { type: "application/pdf" }))
+            const blobData = await generateResumePdf({ interviewReportId })
+            const url = window.URL.createObjectURL(new Blob([ blobData ], { type: "application/pdf" }))
             const link = document.createElement("a")
             link.href = url
             link.setAttribute("download", `resume_${interviewReportId}.pdf`)
             document.body.appendChild(link)
             link.click()
-        }
-        catch (error) {
-            console.log(error)
-        } finally {
-            setLoading(false)
+            document.body.removeChild(link)
+            window.URL.revokeObjectURL(url)
+            return { success: true }
+        } catch (error) {
+            return { success: false, error: error.message || "Failed to download resume PDF" }
         }
     }
 
-    useEffect(() => {
-        if (interviewId) {
-            getReportById(interviewId)
-        } else {
-            getReports()
-        }
-    }, [ interviewId ])
-
-    return { loading, report, reports, generateReport, getReportById, getReports, getResumePdf }
-
+    return { 
+        loading, 
+        generating, 
+        report, 
+        reports, 
+        reportsFetched,
+        generateReport, 
+        getReportById, 
+        getReports, 
+        getResumePdf: downloadResumePdf 
+    }
 }

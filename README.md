@@ -124,6 +124,81 @@ const response = await ai.models.generateContent({
 
 ---
 
+## Application Architecture
+
+The project uses a React/Vite frontend and an Express API backed by MongoDB. The browser sends credentialed HTTP requests to the backend; authentication endpoints issue a JWT, and protected interview endpoints validate that token before accessing user-owned data. Interview generation passes resume/job information to the Gemini service, validates its structured response, and persists the resulting report in MongoDB. Resume export uses the saved report as input to Gemini, renders the returned HTML with Puppeteer and responds with a PDF download.
+
+```text
+Browser (React + Axios)
+        │  JSON / multipart form data; cookie credentials
+        ▼
+Express app (CORS, JSON parser, cookie parser)
+        │
+        ├── /api/auth       → auth routes → auth controllers → User / token blacklist
+        │                                  └→ JWT auth middleware for private routes
+        └── /api/interview  → interview routes → upload/auth middleware
+                                           → interview controllers
+                                               ├→ Gemini AI service
+                                               ├→ MongoDB interview reports
+                                               └→ Puppeteer PDF rendering
+```
+
+### Project Folder Structure
+
+```text
+resume_project/
+├── Backend/
+│   ├── server.js                 # Loads environment, connects MongoDB, starts HTTP server
+│   └── src/
+│       ├── app.js                # Express setup, CORS, parsers, route mounting
+│       ├── config/database.js    # MongoDB connection
+│       ├── controllers/          # Request handling and response logic
+│       ├── middlewares/          # JWT authorization and in-memory PDF upload
+│       ├── models/               # Mongoose User, blacklist, and interview report schemas
+│       ├── routes/               # HTTP method/path to middleware/controller mapping
+│       └── services/             # Gemini generation and HTML-to-PDF implementation
+└── Frontend/
+    └── src/
+        ├── config/               # Frontend configuration
+        ├── features/             # Feature-oriented auth and interview UI, hooks, state, API
+        ├── assets/               # Static assets
+        └── style/                # Shared styling
+```
+
+### API Reference
+
+Base URL for local development: `http://localhost:3000`. The backend enables credentialed CORS for the configured `FRONTEND_URL` (or the deployed frontend default) and `http://localhost:5173`. Private endpoints accept the JWT from the `token` cookie or `Authorization: Bearer <token>`.
+
+#### Authentication — `/api/auth`
+
+| Method and path | Access | Request / behavior | Result |
+|---|---|---|---|
+| `POST /api/auth/register` | Public | JSON body: `{ "username", "email", "password" }`. Requires all fields, rejects an existing username or email, hashes the password with bcrypt (10 rounds), creates a user, signs a JWT valid for one day, and sets an HTTP-only `token` cookie. | `201` with a success message, token, and public user fields (`id`, `username`, `email`); missing/duplicate fields return `400`. |
+| `POST /api/auth/login` | Public | JSON body: `{ "email", "password" }`. Looks up the email and compares the password hash; on success signs the one-day JWT and sets the cookie. | `200` with token and public user fields; missing fields or invalid credentials return `400`. |
+| `GET /api/auth/logout` | Public | Reads the cookie or Bearer token, adds it to the token blacklist when present, then clears the cookie. | `200` confirmation. Blacklisted tokens are rejected by protected routes; blacklist records expire after one day. |
+| `GET /api/auth/get-me` | Private | Requires a valid, non-blacklisted token. Loads the current user from its token user ID. | `200` with `id`, `username`, and `email`; `401` for missing/invalid token, `404` if the account no longer exists. |
+
+#### Interview and Resume — `/api/interview`
+
+All routes below require authentication. The report lookup and PDF export are scoped to the signed-in user.
+
+| Method and path | Request / behavior | Result |
+|---|---|---|
+| `POST /api/interview/` | `multipart/form-data`: required `jobDescription`, optional `selfDescription`, and optional PDF file field `resume` (maximum 3 MB). Parses PDF text in memory. A readable resume or non-empty self-description is required. Gemini creates a structured report containing a match score, technical/behavioral questions with intent and suggested answers, skill gaps with severity, a day-wise preparation plan, and a title; the result is saved against the user. | `201` with `interviewReport`; `400` for missing job description or candidate information/invalid PDF. |
+| `GET /api/interview/report/:interviewId` | Fetches one report by ID only if it belongs to the signed-in user. | `200` with `interviewReport`; `404` if unavailable or not owned by the user. |
+| `GET /api/interview/` | Lists the signed-in user's reports, newest first, with only `title`, `matchScore`, and `createdAt`. | `200` with `interviewReports`. |
+| `POST /api/interview/resume/pdf/:interviewReportId` | Finds an owned report, asks Gemini for job-tailored ATS-friendly resume HTML, then renders it as an A4 PDF using a local Chrome/Edge executable. Set `PUPPETEER_EXECUTABLE_PATH` or `CHROME_PATH` if browser auto-detection cannot find one. | PDF attachment named `resume_<interviewReportId>.pdf`; `404` if the report is unavailable, `500` if generation/rendering fails. |
+
+#### Request and Authentication Notes
+
+- Send JSON bodies with `Content-Type: application/json` for registration and login. Keep browser requests credentialed so the HTTP-only authentication cookie is included.
+- The login/register response also includes the JWT in JSON for clients that explicitly use Bearer authorization; never expose stored password hashes (the API returns only public user fields).
+- Resume upload uses `multipart/form-data`; do not manually set its boundary. Multer stores the upload in memory and enforces a 3 MB file-size limit.
+- Protected requests return `401` if no token is supplied, JWT verification fails, or the token is on the blacklist.
+- Configure `MONGO_URI`, `JWT_SECRET`, and `GOOGLE_GENAI_API_KEY` in `Backend/.env`; PDF creation additionally requires Chrome or Edge available to Puppeteer.
+
+---
+
 ## Installation & Setup
 
 ### Prerequisites

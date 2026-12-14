@@ -42,7 +42,7 @@ An intelligent GenAI-based system designed for software developers to assess and
 ### Hooks (for managing state and API layer)
 - hooks
 
-### State
+### State ( data storage );
 - `auth.context.jsx`
 - `ai.context.jsx`
 

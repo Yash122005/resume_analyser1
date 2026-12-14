@@ -33,7 +33,7 @@ An intelligent GenAI-based system designed for software developers to assess and
 
 ---
 
-## 4-layer frontend architecture
+## 4-layer frontend architecture (react)
 
 ### UI layer
 - components
@@ -42,11 +42,11 @@ An intelligent GenAI-based system designed for software developers to assess and
 ### Hooks (for managing state and API layer)
 - hooks
 
-### State ( data storage );
+### State ( data storage, user ka data, loading state manage);
 - `auth.context.jsx`
 - `ai.context.jsx`
 
-### API (for communication with backend)
+### API (for communication with backend, axios)
 - services
 - `auth.api.js`
 
@@ -59,7 +59,7 @@ The frontend is organized using a feature-based architecture where core capabili
    - Manage logic, state interaction, and API lifecycle (e.g., [useAuth.js](file:///c:/Users/BIT/OneDrive/Desktop/resume_project/Frontend/src/features/auth/hooks/useAuth.js) and [useInterview.js](file:///c:/Users/BIT/OneDrive/Desktop/resume_project/Frontend/src/features/interview/hooks/useInterview.js)).
 3. **State (Contexts)**:
    - [auth.context.jsx](file:///c:/Users/BIT/OneDrive/Desktop/resume_project/Frontend/src/features/auth/auth.context.jsx): Provides user object details and loading states.
-   - `ai.context.jsx` (represented by [interview.context.jsx](file:///c:/Users/BIT/OneDrive/Desktop/resume_project/Frontend/src/features/interview/interview.context.jsx)): Exposes global state for the active report, list of past reports, and loader toggles.
+   - `ai.context.jsx` (represented by [interview.context.jsx](file:///c:/Users/BIT/OneDrive/Desktop/resume_project/Frontend/src/features/interview/interview.context.jsx)): Exposes global state for the active report, list of past reports, and loader toggles. -{user, setUser, loading, setLoading} ye wrap hogi app.jsx me to sabake pass access hoga
 4. **API (Services)**:
    - Houses the Axios clients. [auth.api.js](file:///c:/Users/BIT/OneDrive/Desktop/resume_project/Frontend/src/features/auth/services/auth.api.js) manages login/logout, while [interview.api.js](file:///c:/Users/BIT/OneDrive/Desktop/resume_project/Frontend/src/features/interview/services/interview.api.js) communicates report and resume generation endpoints.
 
